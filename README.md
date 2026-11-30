@@ -1,9 +1,16 @@
 # OpenTofu provider for Fluxer
 
-Manages a [Fluxer](https://github.com/fluxerapp/fluxer) instance through its admin API.
-For now that means voice: regions (`fluxer_voice_region`) and the LiveKit servers in them
-(`fluxer_voice_server`), so a voice server can be registered by the same OpenTofu run that
-creates it.
+Manages a [Fluxer](https://github.com/fluxerapp/fluxer) instance through its admin API:
+
+- **Instance configuration**, one resource per section: `fluxer_instance_sso`, `_auth`,
+  `_registration`, `_accounts`, `_captcha`, `_policy`, `_media`, `_notice`, `_voice_p2p`,
+  `_guild_visits`, `_push_relay`, `_email`, `_gif`, `_youtube`, `_bluesky`, `_branding` and
+  `_legal`.
+- **Voice**: regions (`fluxer_voice_region`) and the LiveKit servers in them
+  (`fluxer_voice_server`), so a voice server can be registered by the same OpenTofu run that
+  creates it.
+
+Moderation (users, guilds, reports, enforcement) is left to people in the admin panel.
 
 ```hcl
 terraform {
@@ -24,13 +31,35 @@ See [docs/](docs/) for every attribute, and [examples/](examples/).
 
 ## Requirements
 
-- OpenTofu 1.11 or later (or Terraform 1.11 or later): the voice server's API secret is a
-  [write-only attribute](https://opentofu.org/docs/language/ephemerality/write-only-attributes/),
+- OpenTofu 1.11 or later (or Terraform 1.11 or later): secrets (the voice server's API
+  secret, the SSO client secret, the SMTP password, API keys) are
+  [write-only attributes](https://opentofu.org/docs/language/ephemerality/write-only-attributes/),
   sent to Fluxer but never stored in state or shown in plans.
 - An admin API key (Fluxer admin panel > API keys) with the permissions the configuration
-  needs: `voice:region:list|create|update|delete` and `voice:server:list|create|update|delete`.
+  needs: `instance:config:view` and `instance:config:update` for the instance configuration,
+  `voice:region:list|create|update|delete` and `voice:server:list|create|update|delete` for
+  voice.
 
 ## Behaviour
+
+### Instance configuration
+
+- **Only what you set is managed.** Fluxer merges each update into its configuration field
+  by field, and the provider sends only the attributes in your configuration, nested ones
+  included. Everything else keeps the value Fluxer has (set in the panel, or a default) and
+  shows in state without being enforced.
+- **Drift in what you set is reverted**: every refresh reads the section back.
+- **Destroying a resource leaves Fluxer alone**: there's nothing to delete, and resetting
+  would mean guessing at defaults. Remove a value by setting it explicitly (often `""`).
+- **Secrets are write-only** (`<name>_wo`, sent on create and whenever
+  `<name>_wo_version` changes). Fluxer never returns them, only `<name>_set`.
+- **The attributes come from Fluxer's admin OpenAPI document** (`internal/client/openapi-admin.json`),
+  read when the provider starts: names, types, allowed values and descriptions are
+  Fluxer's own. Deprecated fields are left out. Where an API name is reserved in OpenTofu
+  it's renamed (`captcha.provider` is `captcha_provider`).
+- **Import** with any ID: there's one of each section.
+
+### Voice
 
 - **Drift is reverted.** Every refresh reads the region or server back, so a change made
   in the admin panel shows up in the next plan as an in-place update, attribute by

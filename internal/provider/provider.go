@@ -40,7 +40,7 @@ func (p *FluxerProvider) Metadata(ctx context.Context, req provider.MetadataRequ
 
 func (p *FluxerProvider) Schema(ctx context.Context, req provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages a Fluxer instance through its admin API: voice regions and voice servers.",
+		MarkdownDescription: "Manages a Fluxer instance through its admin API: instance configuration, voice regions and voice servers.",
 		Attributes: map[string]schema.Attribute{
 			"endpoint": schema.StringAttribute{
 				MarkdownDescription: "Base URL of the Fluxer API, for example `https://chat.example.com/api`. Can also be set with `FLUXER_ENDPOINT`.",
@@ -58,6 +58,7 @@ func (p *FluxerProvider) Schema(ctx context.Context, req provider.SchemaRequest,
 // providerData is handed to every resource.
 type providerData struct {
 	client *client.ClientWithResponses
+	raw    *rawClient
 }
 
 func (p *FluxerProvider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
@@ -88,29 +89,35 @@ func (p *FluxerProvider) Configure(ctx context.Context, req provider.ConfigureRe
 	}
 
 	userAgent := "terraform-provider-fluxer/" + p.version
-	c, err := client.NewClientWithResponses(
-		strings.TrimRight(endpoint, "/"),
-		client.WithHTTPClient(&http.Client{Timeout: 30 * time.Second}),
-		client.WithRequestEditorFn(func(ctx context.Context, r *http.Request) error {
-			r.Header.Set("Authorization", "Admin "+key)
-			r.Header.Set("User-Agent", userAgent)
-			return nil
-		}),
-	)
+	server := strings.TrimRight(endpoint, "/")
+	httpClient := &http.Client{Timeout: 30 * time.Second}
+	auth := func(ctx context.Context, r *http.Request) error {
+		r.Header.Set("Authorization", "Admin "+key)
+		r.Header.Set("User-Agent", userAgent)
+		return nil
+	}
+	c, err := client.NewClientWithResponses(server, client.WithHTTPClient(httpClient), client.WithRequestEditorFn(auth))
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to create Fluxer API client", err.Error())
 		return
 	}
-	pd := &providerData{client: c}
+	pd := &providerData{
+		client: c,
+		raw:    &rawClient{server: server, doer: httpClient, editors: []client.RequestEditorFn{auth}},
+	}
 	resp.ResourceData = pd
 	resp.DataSourceData = pd
 }
 
 func (p *FluxerProvider) Resources(ctx context.Context) []func() resource.Resource {
-	return []func() resource.Resource{
+	resources := []func() resource.Resource{
 		NewVoiceRegionResource,
 		NewVoiceServerResource,
 	}
+	for _, def := range instanceSections {
+		resources = append(resources, func() resource.Resource { return newInstanceSectionResource(def) })
+	}
+	return resources
 }
 
 func (p *FluxerProvider) DataSources(ctx context.Context) []func() datasource.DataSource {

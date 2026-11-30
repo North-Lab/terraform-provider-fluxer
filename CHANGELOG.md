@@ -1,4 +1,17 @@
-## 0.1.0 (Unreleased)
+## 0.2.0 (Unreleased)
+
+FEATURES:
+
+- Instance configuration, one resource per section, with attributes built from Fluxer's
+  admin OpenAPI document: `fluxer_instance_sso`, `fluxer_instance_auth`,
+  `fluxer_instance_registration`, `fluxer_instance_accounts`, `fluxer_instance_captcha`,
+  `fluxer_instance_policy`, `fluxer_instance_media`, `fluxer_instance_notice`,
+  `fluxer_instance_voice_p2p`, `fluxer_instance_guild_visits`, `fluxer_instance_push_relay`,
+  `fluxer_instance_email`, `fluxer_instance_gif`, `fluxer_instance_youtube`,
+  `fluxer_instance_bluesky`, `fluxer_instance_branding` and `fluxer_instance_legal`. Only
+  configured attributes are managed; secrets are write-only.
+
+## 0.1.0 (2026-11-30)
 
 FEATURES:
 
