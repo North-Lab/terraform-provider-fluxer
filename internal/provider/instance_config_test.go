@@ -232,3 +232,40 @@ func TestInstanceNestedSections(t *testing.T) {
 		},
 	})
 }
+
+// The notice: Fluxer respells the times with milliseconds (no diff for that), and
+// destroying the resource removes the notice.
+func TestInstanceNotice(t *testing.T) {
+	f, srv := newFakeFluxer(t)
+	config := providerBlock(srv.URL) + `
+resource "fluxer_instance_notice" "this" {
+  message   = "Maintenance on Saturday"
+  starts_at = "2026-12-01T00:00:00Z"
+  ends_at   = "2026-12-05T12:00:00Z"
+}
+`
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy: func(*terraform.State) error {
+			if n := f.configValue("notice"); n != nil {
+				return fmt.Errorf("notice after destroy = %v, want none", n)
+			}
+			return nil
+		},
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("fluxer_instance_notice.this", "starts_at", "2026-12-01T00:00:00Z"),
+					checkFake(func() error {
+						if got := f.configValue("notice.starts_at"); got != "2026-12-01T00:00:00.000Z" {
+							return fmt.Errorf("stored starts_at = %v", got)
+						}
+						return nil
+					}),
+				),
+			},
+			{Config: config, PlanOnly: true}, // a refresh sees no change either
+		},
+	})
+}

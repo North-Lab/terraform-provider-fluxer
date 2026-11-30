@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // fakeFluxer is an in-memory stand-in for Fluxer's admin voice API with the same quirks
@@ -46,6 +47,7 @@ func seedConfig() map[string]any {
 			"redirect_uri":    "https://chat.example.com/api/v1/sso/callback",
 			"allowed_domains": []any{}, "auto_provision": true, "group_role_mappings": []any{},
 		},
+		"notice":  nil, // no notice: Fluxer sends null, not an object
 		"captcha": map[string]any{"provider": "altcha", "cost": 5000, "max_counter": 1000000},
 		"media": map[string]any{
 			"attachment_decay": map[string]any{
@@ -155,6 +157,21 @@ func (f *fakeFluxer) serve(w http.ResponseWriter, r *http.Request) {
 		case http.MethodPatch:
 			f.patches = append(f.patches, body)
 			f.mergeConfig(f.config, body, "")
+			// As Fluxer does: an empty message removes the notice, and times are stored
+			// with milliseconds.
+			if n, ok := f.config["notice"].(map[string]any); ok {
+				if m, _ := n["message"].(string); m == "" {
+					f.config["notice"] = nil
+				} else {
+					for _, k := range []string{"starts_at", "ends_at"} {
+						if ts, ok := n[k].(string); ok {
+							if t, err := time.Parse(time.RFC3339Nano, ts); err == nil {
+								n[k] = t.UTC().Format("2006-01-02T15:04:05.000Z")
+							}
+						}
+					}
+				}
+			}
 			f.write(w, 200, f.config)
 		default:
 			f.t.Errorf("fake Fluxer: unexpected %s %s", r.Method, r.URL.Path)

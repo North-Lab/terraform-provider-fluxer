@@ -34,6 +34,9 @@ type sectionDef struct {
 	computed []string          // read-only top-level fields of the section's GET form to expose
 	renames  map[string]string // top-level fields whose attribute needs another name, such as the reserved "provider"
 	describe map[string]string // descriptions for top-level fields the OpenAPI document leaves undescribed
+	// onDestroy, if set, is the section body PATCHed on destroy, for a section whose
+	// removal means something (the notice). Otherwise destroy leaves Fluxer alone.
+	onDestroy map[string]any
 }
 
 // secretDef is a write-only secret in a section: path is where PATCH takes it, setFlag
@@ -73,7 +76,11 @@ var instanceSections = []sectionDef{
 		exclude: []string{"single_community_add_members", "direct_messages_locked"},
 	},
 	{name: "instance_media", path: []string{"media"}, summary: "Media handling: attachment decay and proxying attachment links through the API."},
-	{name: "instance_notice", path: []string{"notice"}, summary: "The notice shown to everyone on the instance. An empty `message` removes it."},
+	{
+		name: "instance_notice", path: []string{"notice"},
+		summary:   "The notice shown to everyone on the instance.",
+		onDestroy: map[string]any{"message": nil},
+	},
 	{name: "instance_voice_p2p", path: []string{"voice_p2p"}, summary: "Peer-to-peer calls and their rollout."},
 	{name: "instance_guild_visits", path: []string{"guild_visits"}, summary: "Community previews before joining, and their rollout."},
 	{name: "instance_push_relay", path: []string{"push_relay"}, summary: "Consent to the push relay privacy notice, which the Fluxer mobile apps need for push notifications."},
@@ -210,13 +217,17 @@ func (r *instanceSectionResource) Schema(ctx context.Context, req resource.Schem
 			Computed:            true,
 		}
 	}
+	destroy := "Destroying the resource only removes it from state: the settings stay as they are."
+	if r.def.onDestroy != nil {
+		destroy = "Destroying the resource removes it from Fluxer too."
+	}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: r.def.summary + "\n\n" + fmt.Sprintf(
 			"Manages the `%s` section of the instance configuration (admin panel > Instance configuration). "+
 				"Only the attributes you set are managed: Fluxer keeps its own value for the others, and they show "+
-				"in state without being enforced. Destroying the resource only removes it from state: the settings "+
-				"stay as they are. Needs an admin API key with `instance:config:view` and `instance:config:update`.",
-			section),
+				"in state without being enforced. %s Needs an admin API key with `instance:config:view` and "+
+				"`instance:config:update`.",
+			section, destroy),
 		Attributes: attrs,
 	}
 }
@@ -304,7 +315,8 @@ func (r *instanceSectionResource) save(ctx context.Context, cfg, plan, prior map
 }
 
 // store writes the section, as Fluxer returned it in a full configuration document, to
-// state. Secret versions come from versions (the plan or the prior state).
+// state. versions is the plan (on apply) or the prior state (on refresh): secret versions
+// come from it, and values Fluxer only respelled keep its spelling.
 func (r *instanceSectionResource) store(ctx context.Context, full map[string]any, versions map[string]attr.Value, state *tfsdk.State, diags *diag.Diagnostics) {
 	var cur any = full
 	for _, p := range r.def.path {
@@ -312,8 +324,11 @@ func (r *instanceSectionResource) store(ctx context.Context, full map[string]any
 		cur = m[p]
 	}
 	sec, ok := cur.(map[string]any)
-	if !ok {
-		diags.AddError("Unexpected instance configuration", fmt.Sprintf("Fluxer's configuration has no %q object.", strings.Join(r.def.path, ".")))
+	switch {
+	case cur == nil:
+		sec = map[string]any{} // an unset section, such as notice with no notice: every field null
+	case !ok:
+		diags.AddError("Unexpected instance configuration", fmt.Sprintf("Fluxer's %q is a %T, not an object.", strings.Join(r.def.path, "."), cur))
 		return
 	}
 	vals := map[string]attr.Value{"id": types.StringValue(strings.Join(r.def.path, "."))}
@@ -324,7 +339,7 @@ func (r *instanceSectionResource) store(ctx context.Context, full map[string]any
 				diags.AddError("Unexpected instance configuration", err.Error())
 				return
 			}
-			vals[f.tfName] = v
+			vals[f.tfName] = f.keepSpelling(v, versions[f.tfName])
 		}
 	}
 	for _, s := range r.def.secrets {
@@ -377,9 +392,24 @@ func (r *instanceSectionResource) Read(ctx context.Context, req resource.ReadReq
 	r.store(ctx, full, prior, &resp.State, &resp.Diagnostics)
 }
 
-// Delete leaves Fluxer alone: a configuration section can't be deleted, and resetting it
-// would guess at defaults. The resource just leaves state.
+// Delete leaves Fluxer alone unless the section has an onDestroy body: a configuration
+// section can't be deleted, and resetting it would guess at defaults.
 func (r *instanceSectionResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	if r.def.onDestroy == nil {
+		return
+	}
+	var doc any = r.def.onDestroy
+	for i := len(r.def.path) - 1; i >= 0; i-- {
+		doc = map[string]any{r.def.path[i]: doc}
+	}
+	status, out, err := r.raw.do(ctx, http.MethodPatch, instanceConfigPath, doc)
+	if err != nil {
+		resp.Diagnostics.AddError("Unable to update the instance configuration", err.Error())
+		return
+	}
+	if status != http.StatusOK {
+		resp.Diagnostics.AddError("Unable to update the instance configuration", apiError("PATCH "+instanceConfigPath, status, out))
+	}
 }
 
 // ImportState accepts any ID: there's one of each section.

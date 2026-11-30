@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -341,4 +342,43 @@ func objectToJSON(ctx context.Context, fields []*field, attrs map[string]attr.Va
 		}
 	}
 	return m
+}
+
+// keepSpelling returns got, or want where the two say the same thing differently: a
+// date-time that Fluxer stores with milliseconds (2026-11-01T00:00:00.000Z for
+// 2026-11-01T00:00:00Z). want is the planned value on apply and the prior state on
+// refresh, so neither reports a change that isn't one.
+func (f *field) keepSpelling(got, want attr.Value) attr.Value {
+	if want == nil || want.IsNull() || want.IsUnknown() || got.IsNull() || got.IsUnknown() {
+		return got
+	}
+	switch f.kind {
+	case kindString:
+		g, gok := got.(types.String)
+		w, wok := want.(types.String)
+		if gok && wok && f.dateTime && sameInstant(g.ValueString(), w.ValueString()) {
+			return w
+		}
+	case kindObject:
+		g, gok := got.(types.Object)
+		w, wok := want.(types.Object)
+		if !gok || !wok {
+			return got
+		}
+		ga, wa := g.Attributes(), w.Attributes()
+		out := make(map[string]attr.Value, len(ga))
+		for _, c := range f.children {
+			out[c.tfName] = c.keepSpelling(ga[c.tfName], wa[c.tfName])
+		}
+		if o, diags := types.ObjectValue(attrTypes(f.children), out); !diags.HasError() {
+			return o
+		}
+	}
+	return got
+}
+
+func sameInstant(a, b string) bool {
+	ta, err1 := time.Parse(time.RFC3339Nano, a)
+	tb, err2 := time.Parse(time.RFC3339Nano, b)
+	return err1 == nil && err2 == nil && ta.Equal(tb)
 }

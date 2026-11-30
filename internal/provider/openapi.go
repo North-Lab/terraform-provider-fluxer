@@ -113,6 +113,7 @@ type field struct {
 	desc     string
 	kind     fieldKind
 	enum     []string
+	dateTime bool     // a string with format date-time
 	required bool     // only inside list elements, from the schema's required list
 	children []*field // kindObject and kindObjectList (the element's fields)
 }
@@ -169,6 +170,7 @@ func (d *specDoc) field(name string, r resolved, p string, skip func(string) boo
 	switch t {
 	case "string":
 		f.kind = kindString
+		f.dateTime = s["format"] == "date-time"
 		if e, ok := s["enum"].([]any); ok {
 			for _, v := range e {
 				str, ok := v.(string)

@@ -3,15 +3,15 @@
 page_title: "fluxer_instance_notice Resource - fluxer"
 subcategory: ""
 description: |-
-  The notice shown to everyone on the instance. An empty message removes it.
-  Manages the notice section of the instance configuration (admin panel > Instance configuration). Only the attributes you set are managed: Fluxer keeps its own value for the others, and they show in state without being enforced. Destroying the resource only removes it from state: the settings stay as they are. Needs an admin API key with instance:config:view and instance:config:update.
+  The notice shown to everyone on the instance.
+  Manages the notice section of the instance configuration (admin panel > Instance configuration). Only the attributes you set are managed: Fluxer keeps its own value for the others, and they show in state without being enforced. Destroying the resource removes it from Fluxer too. Needs an admin API key with instance:config:view and instance:config:update.
 ---
 
 # fluxer_instance_notice (Resource)
 
-The notice shown to everyone on the instance. An empty `message` removes it.
+The notice shown to everyone on the instance.
 
-Manages the `notice` section of the instance configuration (admin panel > Instance configuration). Only the attributes you set are managed: Fluxer keeps its own value for the others, and they show in state without being enforced. Destroying the resource only removes it from state: the settings stay as they are. Needs an admin API key with `instance:config:view` and `instance:config:update`.
+Manages the `notice` section of the instance configuration (admin panel > Instance configuration). Only the attributes you set are managed: Fluxer keeps its own value for the others, and they show in state without being enforced. Destroying the resource removes it from Fluxer too. Needs an admin API key with `instance:config:view` and `instance:config:update`.
 
 ## Example Usage
 
