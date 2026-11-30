@@ -1,0 +1,27 @@
+# Typed client for the Fluxer admin API's voice regions and servers, generated from
+# Fluxer's admin OpenAPI spec (openapi-admin.json, pinned at openapi-admin.commit).
+# Regenerate with `go generate ./...` after updating the spec (see README).
+package: client
+output: client.gen.go
+generate:
+  models: true
+  client: true
+output-options:
+  # Nullable fields as nullable.Nullable, so "unset" and "null" stay distinct in PATCHes.
+  nullable-type: true
+  # The spec's numbers carry no format; float32 would round coordinates and show drift.
+  type-mapping:
+    number:
+      default:
+        type: float64
+  include-operation-ids:
+    - list_admin_voice_regions
+    - create_admin_voice_region
+    - get_admin_voice_region
+    - update_admin_voice_region
+    - delete_admin_voice_region
+    - list_admin_voice_servers
+    - create_admin_voice_server
+    - get_admin_voice_server
+    - update_admin_voice_server
+    - delete_admin_voice_server

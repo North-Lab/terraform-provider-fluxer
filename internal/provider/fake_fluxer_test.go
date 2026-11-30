@@ -1,0 +1,200 @@
+package provider
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// fakeFluxer is an in-memory stand-in for Fluxer's admin voice API with the same quirks
+// as the real one: responses wrapped in {"region": ...} or {"server": ...}, a missing
+// object answered with 200 and null, and the API secret accepted but never returned.
+type fakeFluxer struct {
+	t       *testing.T
+	key     string
+	mu      sync.Mutex
+	regions map[string]map[string]any
+	servers map[string]map[string]any // "<region>/<server>"
+	secrets map[string]string         // "<region>/<server>" -> last api_secret received
+}
+
+func newFakeFluxer(t *testing.T) (*fakeFluxer, *httptest.Server) {
+	f := &fakeFluxer{
+		t: t, key: "test-admin-key",
+		regions: map[string]map[string]any{},
+		servers: map[string]map[string]any{},
+		secrets: map[string]string{},
+	}
+	srv := httptest.NewServer(http.HandlerFunc(f.serve))
+	t.Cleanup(srv.Close)
+	return f, srv
+}
+
+func (f *fakeFluxer) write(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+var regionDefaults = map[string]any{
+	"is_default": false, "hidden": false, "vip_only": false,
+	"required_guild_features": []any{}, "allowed_guild_ids": []any{}, "allowed_user_ids": []any{},
+}
+
+var serverDefaults = map[string]any{
+	"latitude": nil, "longitude": nil, "is_active": true, "draining": false,
+	"soft_connection_limit": nil, "notes": nil, "internal_endpoint": nil,
+	"public_ipv4": nil, "public_ipv6": nil, "vip_only": false,
+	"required_guild_features": []any{}, "allowed_guild_ids": []any{}, "allowed_user_ids": []any{},
+}
+
+// merge applies a request body to an object, keeping the API secret out of it.
+func merge(obj, body map[string]any, secretSink func(string)) {
+	for k, v := range body {
+		if k == "api_secret" {
+			if s, ok := v.(string); ok {
+				secretSink(s)
+			}
+			continue
+		}
+		obj[k] = v
+	}
+}
+
+func (f *fakeFluxer) serve(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Authorization") != "Admin "+f.key {
+		f.write(w, 401, map[string]any{"code": "UNAUTHORIZED", "message": "Unauthorized."})
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/admin/voice/regions"), "/"), "/")
+	var body map[string]any
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
+	copyMap := func(m map[string]any) map[string]any {
+		out := map[string]any{}
+		for k, v := range m {
+			out[k] = v
+		}
+		return out
+	}
+
+	switch {
+	case len(parts) == 1 && parts[0] == "" && r.Method == http.MethodPost: // create region
+		id, _ := body["id"].(string)
+		if _, exists := f.regions[id]; exists {
+			f.write(w, 400, map[string]any{"code": "VOICE_REGION_EXISTS"})
+			return
+		}
+		obj := copyMap(regionDefaults)
+		merge(obj, body, func(string) {})
+		f.regions[id] = obj
+		f.write(w, 200, map[string]any{"region": obj})
+
+	case len(parts) == 1 && parts[0] != "": // one region
+		id := parts[0]
+		obj, ok := f.regions[id]
+		switch r.Method {
+		case http.MethodGet:
+			if !ok {
+				f.write(w, 200, map[string]any{"region": nil})
+				return
+			}
+			f.write(w, 200, map[string]any{"region": obj})
+		case http.MethodPatch:
+			if !ok {
+				f.write(w, 404, map[string]any{"code": "UNKNOWN_VOICE_REGION"})
+				return
+			}
+			merge(obj, body, func(string) {})
+			f.write(w, 200, map[string]any{"region": obj})
+		case http.MethodDelete:
+			delete(f.regions, id)
+			f.write(w, 200, map[string]any{"success": true})
+		}
+
+	case len(parts) == 2 && parts[1] == "servers" && r.Method == http.MethodPost: // create server
+		region := parts[0]
+		if _, ok := f.regions[region]; !ok {
+			f.write(w, 404, map[string]any{"code": "UNKNOWN_VOICE_REGION"})
+			return
+		}
+		id, _ := body["server_id"].(string)
+		k := region + "/" + id
+		obj := copyMap(serverDefaults)
+		obj["region_id"] = region
+		merge(obj, body, func(s string) { f.secrets[k] = s })
+		delete(obj, "api_key") // not returned either
+		f.servers[k] = obj
+		f.write(w, 200, map[string]any{"server": obj})
+
+	case len(parts) == 3 && parts[1] == "servers": // one server
+		k := parts[0] + "/" + parts[2]
+		obj, ok := f.servers[k]
+		switch r.Method {
+		case http.MethodGet:
+			if !ok {
+				f.write(w, 200, map[string]any{"server": nil})
+				return
+			}
+			f.write(w, 200, map[string]any{"server": obj})
+		case http.MethodPatch:
+			if !ok {
+				f.write(w, 404, map[string]any{"code": "UNKNOWN_VOICE_SERVER"})
+				return
+			}
+			merge(obj, body, func(s string) { f.secrets[k] = s })
+			delete(obj, "api_key")
+			f.write(w, 200, map[string]any{"server": obj})
+		case http.MethodDelete:
+			delete(f.servers, k)
+			f.write(w, 200, map[string]any{"success": true})
+		}
+
+	default:
+		f.t.Errorf("fake Fluxer: unexpected %s %s", r.Method, r.URL.Path)
+		f.write(w, 404, map[string]any{"code": "NOT_FOUND"})
+	}
+}
+
+// set changes a field behind the provider's back, as an edit in the admin panel would.
+func (f *fakeFluxer) set(kind, key, field string, value any) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if kind == "region" {
+		f.regions[key][field] = value
+	} else {
+		f.servers[key][field] = value
+	}
+}
+
+func (f *fakeFluxer) remove(kind, key string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if kind == "region" {
+		delete(f.regions, key)
+	} else {
+		delete(f.servers, key)
+	}
+}
+
+func (f *fakeFluxer) secret(key string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.secrets[key]
+}
+
+func (f *fakeFluxer) get(kind, key, field string) any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if kind == "region" {
+		return f.regions[key][field]
+	}
+	return f.servers[key][field]
+}
