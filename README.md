@@ -5,7 +5,7 @@ Manages a [Fluxer](https://github.com/fluxerapp/fluxer) instance through its adm
 - **Instance configuration**, one resource per section: `fluxer_instance_sso`, `_auth`,
   `_registration`, `_accounts`, `_captcha`, `_policy`, `_media`, `_notice`, `_voice_p2p`,
   `_guild_visits`, `_push_relay`, `_email`, `_gif`, `_youtube`, `_bluesky`, `_branding` and
-  `_legal`.
+  `_legal`; and the limit rules (`fluxer_limit_config`), as overrides of Fluxer's defaults.
 - **Access**: admin API keys (`fluxer_admin_api_key`), admin registration links
   (`fluxer_registration_url`) and users' admin permissions (`fluxer_user_acls`), with the
   `fluxer_acls` and `fluxer_user` data sources. Fluxer shows a key or a link once, so both are kept in

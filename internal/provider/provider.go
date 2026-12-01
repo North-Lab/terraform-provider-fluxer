@@ -1,5 +1,6 @@
-// Package provider implements the Fluxer provider: voice regions and servers through
-// Fluxer's admin API, authenticated with an admin API key.
+// Package provider implements the Fluxer provider: instance configuration, access (admin
+// API keys, registration links, user ACLs), blocklists and voice, through Fluxer's admin
+// API, authenticated with an admin API key.
 package provider
 
 import (
@@ -40,14 +41,14 @@ func (p *FluxerProvider) Metadata(ctx context.Context, req provider.MetadataRequ
 
 func (p *FluxerProvider) Schema(ctx context.Context, req provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages a Fluxer instance through its admin API: instance configuration, voice regions and voice servers.",
+		MarkdownDescription: "Manages a Fluxer instance through its admin API: instance configuration and limits, admin API keys, registration links and user permissions, blocklists, and voice regions and servers.",
 		Attributes: map[string]schema.Attribute{
 			"endpoint": schema.StringAttribute{
 				MarkdownDescription: "Base URL of the Fluxer API, for example `https://chat.example.com/api`. Can also be set with `FLUXER_ENDPOINT`.",
 				Optional:            true,
 			},
 			"admin_api_key": schema.StringAttribute{
-				MarkdownDescription: "Admin API key (admin panel > API keys) with the `voice:region:*` and `voice:server:*` permissions the configuration needs. Can also be set with `FLUXER_ADMIN_API_KEY`.",
+				MarkdownDescription: "Admin API key (admin panel > API keys) with the permissions the configuration needs: for example `voice:region:*` and `voice:server:*` for voice, `instance:config:view` and `instance:config:update` for instance configuration and registration links, `instance:limit_config:*` for limits, `admin_api_key:manage`, `acl:set:user` and the `ban:*` permissions of each blocklist. Can also be set with `FLUXER_ADMIN_API_KEY`.",
 				Optional:            true,
 				Sensitive:           true,
 			},
@@ -117,6 +118,7 @@ func (p *FluxerProvider) Resources(ctx context.Context) []func() resource.Resour
 		NewRegistrationURLResource,
 		NewUserACLsResource,
 		NewBlocklistEntryResource,
+		NewLimitConfigResource,
 	}
 	for _, def := range instanceSections {
 		resources = append(resources, func() resource.Resource { return newInstanceSectionResource(def) })

@@ -31,6 +31,7 @@ type fakeFluxer struct {
 	users      map[string]map[string]any
 	blocks     map[string]map[string]map[string]any // list (or list/scope) -> stored value -> entry
 	blockPages int                                  // list pages served
+	limits     map[string]any                       // the stored limit configuration
 }
 
 // configSecretFlags maps each secret in the instance configuration to the flag GET shows
@@ -200,6 +201,10 @@ func (f *fakeFluxer) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/admin/acls" || strings.HasPrefix(r.URL.Path, "/admin/users/") {
 		f.serveUsers(w, r, body)
+		return
+	}
+	if r.URL.Path == "/admin/limit-config" {
+		f.serveLimitConfig(w, r, body)
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, "/admin/blocklists/") {

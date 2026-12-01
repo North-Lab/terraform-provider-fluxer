@@ -17,6 +17,8 @@ FEATURES:
 - New resource `fluxer_user_acls`: one user's admin permissions, as a whole.
 - New resource `fluxer_blocklist_entry`: one entry on any of Fluxer's eight blocklists,
   with the list's stored fields (changed in place where Fluxer allows it).
+- New resource `fluxer_limit_config`: trait definitions and limit rules, written as
+  overrides of Fluxer's defaults; destroy resets to the defaults.
 - New data sources `fluxer_acls` (every admin permission) and `fluxer_user` (a user by ID,
   or the provider key's own account; no personal details).
 
