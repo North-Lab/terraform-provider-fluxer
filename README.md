@@ -69,6 +69,11 @@ make generate test
   region and server named `tfacc`.
 - `make generate`: regenerates the client and the docs; CI fails if either is stale.
 
+`mise install` gives you the tools at the versions CI uses (`mise.toml`). CI is Chainguard
+Checks (`.chainguard/ci.yaml`): `lint`, `generate`, `test` and `test-min-tofu` (OpenTofu
+1.11) on every pull request. `main` takes changes only through pull requests whose checks
+pass.
+
 ## Releases
 
 Tag `vX.Y.Z` on `main`; the release workflow builds with GoReleaser and signs the checksums
