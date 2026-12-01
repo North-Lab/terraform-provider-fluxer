@@ -10,6 +10,10 @@ FEATURES:
   `fluxer_instance_email`, `fluxer_instance_gif`, `fluxer_instance_youtube`,
   `fluxer_instance_bluesky`, `fluxer_instance_branding` and `fluxer_instance_legal`. Only
   configured attributes are managed; secrets are write-only.
+- New resource `fluxer_admin_api_key`: name and ACLs change in place; the key, shown once,
+  is kept in state as a sensitive attribute.
+- New resource `fluxer_registration_url`: an admin registration link. The label changes
+  in place; anything else makes a new link. Destroy revokes and removes it.
 
 ## 0.1.0 (2026-11-30)
 

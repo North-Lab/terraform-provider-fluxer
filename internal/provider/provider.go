@@ -113,6 +113,8 @@ func (p *FluxerProvider) Resources(ctx context.Context) []func() resource.Resour
 	resources := []func() resource.Resource{
 		NewVoiceRegionResource,
 		NewVoiceServerResource,
+		NewAdminAPIKeyResource,
+		NewRegistrationURLResource,
 	}
 	for _, def := range instanceSections {
 		resources = append(resources, func() resource.Resource { return newInstanceSectionResource(def) })

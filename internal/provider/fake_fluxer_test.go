@@ -24,6 +24,10 @@ type fakeFluxer struct {
 	config        map[string]any    // the instance configuration document
 	configSecrets map[string]string // dotted path -> last secret received there
 	patches       []map[string]any  // instance configuration PATCH bodies, in order
+
+	apiKeys    map[string]map[string]any // key_id -> key, as GET shows it
+	nextID     int
+	regURLDels map[string]int // registration URL id -> DELETE calls
 }
 
 // configSecretFlags maps each secret in the instance configuration to the flag GET shows
@@ -64,6 +68,10 @@ func seedConfig() map[string]any {
 			},
 			"gif": map[string]any{"klipy_api_key_set": false, "effective_available": false},
 		},
+		"registration": map[string]any{
+			"mode": "closed", "admin_registration_urls_enabled": true, "allowed_email_domains": []any{},
+			"urls": []any{},
+		},
 		"warnings": []any{},
 	}
 }
@@ -101,6 +109,8 @@ func newFakeFluxer(t *testing.T) (*fakeFluxer, *httptest.Server) {
 
 		config:        seedConfig(),
 		configSecrets: map[string]string{},
+		apiKeys:       map[string]map[string]any{},
+		regURLDels:    map[string]int{},
 	}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(srv.Close)
@@ -176,6 +186,14 @@ func (f *fakeFluxer) serve(w http.ResponseWriter, r *http.Request) {
 		default:
 			f.t.Errorf("fake Fluxer: unexpected %s %s", r.Method, r.URL.Path)
 		}
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/admin/api-keys") {
+		f.serveAPIKeys(w, r, body)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/admin/instance/registration-urls") {
+		f.serveRegistrationURLs(w, r, body)
 		return
 	}
 	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/admin/voice/regions"), "/"), "/")
