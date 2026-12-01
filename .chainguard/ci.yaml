@@ -17,6 +17,7 @@ environment:
     MISE_TRUSTED_CONFIG_PATHS: /work
     # Install only what each check asks for, not every tool in mise.toml.
     MISE_TASK_RUN_AUTO_INSTALL: "false"
+    MISE_EXEC_AUTO_INSTALL: "false"
     MISE_DISABLE_UPDATE_WARNING: "true"
     MISE_USE_VERSIONS_HOST_TRACK: "false"
     # No C toolchain in the image, and none needed.
@@ -36,9 +37,10 @@ checks:
       mise exec -- make lint
     resources: medium-amd64
     network:
-      # mise and golangci-lint (GitHub releases), Go (dl.google.com), and the Go module
-      # proxy (which serves module zips from storage.googleapis.com) and checksum db.
-      egress: [github.com, "*.githubusercontent.com", mise-versions.jdx.dev, dl.google.com, proxy.golang.org, storage.googleapis.com, sum.golang.org]
+      # mise and golangci-lint (GitHub releases; Sigstore's TUF root to verify
+      # golangci-lint's GitHub attestation), Go (dl.google.com), and the Go module proxy
+      # (which serves module zips from storage.googleapis.com) and checksum db.
+      egress: [github.com, "*.githubusercontent.com", mise-versions.jdx.dev, tuf-repo-cdn.sigstore.dev, dl.google.com, proxy.golang.org, storage.googleapis.com, sum.golang.org]
 
   generate:
     description: The generated API client, the formatted examples and the docs are current (make generate changes nothing).
