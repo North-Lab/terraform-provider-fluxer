@@ -29,6 +29,8 @@ type fakeFluxer struct {
 	nextID     int
 	regURLDels map[string]int // registration URL id -> DELETE calls
 	users      map[string]map[string]any
+	blocks     map[string]map[string]map[string]any // list (or list/scope) -> stored value -> entry
+	blockPages int                                  // list pages served
 }
 
 // configSecretFlags maps each secret in the instance configuration to the flag GET shows
@@ -112,6 +114,7 @@ func newFakeFluxer(t *testing.T) (*fakeFluxer, *httptest.Server) {
 		configSecrets: map[string]string{},
 		apiKeys:       map[string]map[string]any{},
 		regURLDels:    map[string]int{},
+		blocks:        map[string]map[string]map[string]any{},
 		users: map[string]map[string]any{
 			"1000": {"id": "1000", "username": "admin", "global_name": nil, "bot": false, "system": false,
 				"acls": []any{"*"}, "traits": []any{"passkey"}, "email": "admin@example.com", "last_active_ip": "192.0.2.1"},
@@ -197,6 +200,10 @@ func (f *fakeFluxer) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/admin/acls" || strings.HasPrefix(r.URL.Path, "/admin/users/") {
 		f.serveUsers(w, r, body)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/admin/blocklists/") {
+		f.serveBlocklists(w, r, body)
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, "/admin/api-keys") {

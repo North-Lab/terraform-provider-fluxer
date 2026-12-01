@@ -264,7 +264,8 @@ func (m *adminAPIKeyModel) fromAPI(k adminAPIKey) {
 	}
 }
 
-// call sends a request and decodes a 200 or 201 response into out (if not nil).
+// call sends a request and decodes a 200 or 201 response into out (if not nil); a 204
+// counts as success too.
 func (c *rawClient) call(ctx context.Context, method, p string, body, out any, op string) diag.Diagnostics {
 	var diags diag.Diagnostics
 	status, b, err := c.do(ctx, method, p, body)
@@ -272,11 +273,11 @@ func (c *rawClient) call(ctx context.Context, method, p string, body, out any, o
 		diags.AddError("Unable to "+op, err.Error())
 		return diags
 	}
-	if status != http.StatusOK && status != http.StatusCreated {
+	if status != http.StatusOK && status != http.StatusCreated && status != http.StatusNoContent {
 		diags.AddError("Unable to "+op, apiError(op, status, b))
 		return diags
 	}
-	if out != nil {
+	if out != nil && status != http.StatusNoContent {
 		if err := decodeJSON(b, out); err != nil {
 			diags.AddError("Unable to "+op, fmt.Sprintf("decoding Fluxer's response: %s", err))
 		}

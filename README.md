@@ -10,6 +10,9 @@ Manages a [Fluxer](https://github.com/fluxerapp/fluxer) instance through its adm
   (`fluxer_registration_url`) and users' admin permissions (`fluxer_user_acls`), with the
   `fluxer_acls` and `fluxer_user` data sources. Fluxer shows a key or a link once, so both are kept in
   state as sensitive values.
+- **Blocklists**: entries on any of Fluxer's blocklists (`fluxer_blocklist_entry`): IP
+  addresses, email addresses and domains, phrases, URLs and domains, file and avatar
+  hashes, and profile substrings.
 - **Voice**: regions (`fluxer_voice_region`) and the LiveKit servers in them
   (`fluxer_voice_server`), so a voice server can be registered by the same OpenTofu run that
   creates it.
