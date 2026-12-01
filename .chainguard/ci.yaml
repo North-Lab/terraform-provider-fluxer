@@ -1,0 +1,94 @@
+# Chainguard Checks: presubmit on every PR (the required check on main is the summary,
+# "Chainguard Checks (presubmit)"), postsubmit on main. Releases stay on GitHub Actions
+# (.github/workflows/release.yml), which holds the signing key.
+#
+# Tool versions come from mise.toml, as they do locally: a check runs
+# ci/mise-install.sh with the tools it needs (mise, from its release, verified against
+# the release's SHASUMS256.txt), then the same make target you run locally. mise checks
+# each tool download against the publisher's checksums.
+version: 1
+environment:
+  packages: [bash, busybox, curl, git, gnutar, make, openssl]
+  vars:
+    MISE_PROJECT_ROOT: /work
+    TMPDIR: /var/tmp
+    # renovate: datasource=github-releases depName=jdx/mise
+    MISE_VERSION: "v2026.11.14"
+    MISE_TRUSTED_CONFIG_PATHS: /work
+    # Install only what each check asks for, not every tool in mise.toml.
+    MISE_TASK_RUN_AUTO_INSTALL: "false"
+    MISE_EXEC_AUTO_INSTALL: "false"
+    MISE_DISABLE_UPDATE_WARNING: "true"
+    MISE_USE_VERSIONS_HOST_TRACK: "false"
+    # No C toolchain in the image, and none needed.
+    CGO_ENABLED: "0"
+    # No HashiCorp version checks from Terraform or tfplugindocs.
+    CHECKPOINT_DISABLE: "1"
+checks:
+  lint:
+    description: The provider builds and golangci-lint reports nothing.
+    trigger: [presubmit, postsubmit]
+    timeout: 10m
+    shell: bash
+    script: |
+      set -euo pipefail
+      ci/mise-install.sh go aqua:golangci/golangci-lint
+      mise exec -- go build -v .
+      mise exec -- make lint
+    resources: medium-amd64
+    network:
+      # mise and golangci-lint (GitHub releases; Sigstore's TUF root to verify
+      # golangci-lint's GitHub attestation), Go (dl.google.com), and the Go module proxy
+      # (which serves module zips from storage.googleapis.com) and checksum db.
+      egress: [github.com, "*.githubusercontent.com", mise-versions.jdx.dev, tuf-repo-cdn.sigstore.dev, dl.google.com, proxy.golang.org, storage.googleapis.com, sum.golang.org]
+
+  generate:
+    description: The generated API client, the formatted examples and the docs are current (make generate changes nothing).
+    trigger: [presubmit, postsubmit]
+    timeout: 15m
+    shell: bash
+    script: |
+      set -euo pipefail
+      git config --global --add safe.directory "$PWD"
+      ci/mise-install.sh go opentofu aqua:hashicorp/terraform
+      mise exec -- make generate
+      if [ -n "$(git status --porcelain)" ]; then
+        git status --short
+        git diff
+        echo "make generate changed files: run it and commit the result." >&2
+        exit 1
+      fi
+    resources: medium-amd64
+    network:
+      # As lint, plus Terraform (releases.hashicorp.com) for tfplugindocs.
+      egress: [github.com, "*.githubusercontent.com", mise-versions.jdx.dev, dl.google.com, proxy.golang.org, storage.googleapis.com, sum.golang.org, releases.hashicorp.com]
+
+  test:
+    description: Provider tests, real OpenTofu plans against an in-memory fake of Fluxer's admin API, on mise.toml's OpenTofu.
+    trigger: [presubmit, postsubmit]
+    timeout: 15m
+    shell: bash
+    script: |
+      set -euo pipefail
+      ci/mise-install.sh go opentofu
+      mise exec -- make test
+    resources: medium-amd64
+    network:
+      egress: [github.com, "*.githubusercontent.com", mise-versions.jdx.dev, dl.google.com, proxy.golang.org, storage.googleapis.com, sum.golang.org]
+
+  test-min-tofu:
+    description: The same tests on OpenTofu 1.11, the oldest the provider supports (the first with write-only attributes).
+    trigger: [presubmit, postsubmit]
+    timeout: 15m
+    shell: bash
+    vars:
+      # renovate: datasource=github-releases depName=opentofu/opentofu allowedVersions=1.11.x
+      MIN_TOFU: "1.11.14"
+    script: |
+      set -euo pipefail
+      ci/mise-install.sh go "opentofu@${MIN_TOFU}"
+      mise exec "opentofu@${MIN_TOFU}" -- tofu version
+      mise exec "opentofu@${MIN_TOFU}" -- make test
+    resources: medium-amd64
+    network:
+      egress: [github.com, "*.githubusercontent.com", mise-versions.jdx.dev, dl.google.com, proxy.golang.org, storage.googleapis.com, sum.golang.org]
