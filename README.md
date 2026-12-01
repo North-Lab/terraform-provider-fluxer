@@ -6,8 +6,9 @@ Manages a [Fluxer](https://github.com/fluxerapp/fluxer) instance through its adm
   `_registration`, `_accounts`, `_captcha`, `_policy`, `_media`, `_notice`, `_voice_p2p`,
   `_guild_visits`, `_push_relay`, `_email`, `_gif`, `_youtube`, `_bluesky`, `_branding` and
   `_legal`.
-- **Access**: admin API keys (`fluxer_admin_api_key`) and admin registration links
-  (`fluxer_registration_url`). Fluxer shows a key or a link once, so both are kept in
+- **Access**: admin API keys (`fluxer_admin_api_key`), admin registration links
+  (`fluxer_registration_url`) and users' admin permissions (`fluxer_user_acls`), with the
+  `fluxer_acls` and `fluxer_user` data sources. Fluxer shows a key or a link once, so both are kept in
   state as sensitive values.
 - **Voice**: regions (`fluxer_voice_region`) and the LiveKit servers in them
   (`fluxer_voice_server`), so a voice server can be registered by the same OpenTofu run that

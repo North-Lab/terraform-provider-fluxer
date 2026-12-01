@@ -159,3 +159,39 @@ func (f *fakeFluxer) withLock(fn func()) {
 	defer f.mu.Unlock()
 	fn()
 }
+
+// serveUsers fakes /admin/acls, GET /admin/users/{id|@me} and PUT /admin/users/{id}/acls.
+func (f *fakeFluxer) serveUsers(w http.ResponseWriter, r *http.Request, body map[string]any) {
+	if r.URL.Path == "/admin/acls" {
+		acls := []any{}
+		for _, a := range adminACLs() {
+			acls = append(acls, a)
+		}
+		f.write(w, 200, map[string]any{"acls": acls})
+		return
+	}
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/admin/users/"), "/")
+	id := parts[0]
+	if id == "@me" {
+		f.write(w, 200, map[string]any{"user": f.users["1000"], "pending_registration_count": nil})
+		return
+	}
+	u, ok := f.users[id]
+	switch {
+	case len(parts) == 1 && r.Method == http.MethodGet:
+		if !ok {
+			f.write(w, 404, map[string]any{"code": "UNKNOWN_USER"})
+			return
+		}
+		f.write(w, 200, map[string]any{"users": []any{u}})
+	case len(parts) == 2 && parts[1] == "acls" && r.Method == http.MethodPut:
+		if !ok {
+			f.write(w, 404, map[string]any{"code": "UNKNOWN_USER"})
+			return
+		}
+		u["acls"] = body["acls"]
+		f.write(w, 200, map[string]any{"user": u})
+	default:
+		f.t.Errorf("fake Fluxer: unexpected %s %s", r.Method, r.URL.Path)
+	}
+}

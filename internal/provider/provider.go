@@ -115,6 +115,7 @@ func (p *FluxerProvider) Resources(ctx context.Context) []func() resource.Resour
 		NewVoiceServerResource,
 		NewAdminAPIKeyResource,
 		NewRegistrationURLResource,
+		NewUserACLsResource,
 	}
 	for _, def := range instanceSections {
 		resources = append(resources, func() resource.Resource { return newInstanceSectionResource(def) })
@@ -123,7 +124,7 @@ func (p *FluxerProvider) Resources(ctx context.Context) []func() resource.Resour
 }
 
 func (p *FluxerProvider) DataSources(ctx context.Context) []func() datasource.DataSource {
-	return nil
+	return []func() datasource.DataSource{NewACLsDataSource, NewUserDataSource}
 }
 
 // New returns a constructor for the provider at the given version.

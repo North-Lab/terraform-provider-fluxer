@@ -14,6 +14,9 @@ FEATURES:
   is kept in state as a sensitive attribute.
 - New resource `fluxer_registration_url`: an admin registration link. The label changes
   in place; anything else makes a new link. Destroy revokes and removes it.
+- New resource `fluxer_user_acls`: one user's admin permissions, as a whole.
+- New data sources `fluxer_acls` (every admin permission) and `fluxer_user` (a user by ID,
+  or the provider key's own account; no personal details).
 
 ## 0.1.0 (2026-11-30)
 

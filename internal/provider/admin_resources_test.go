@@ -218,3 +218,74 @@ func TestRegistrationURL(t *testing.T) {
 		},
 	})
 }
+
+func TestUserACLsAndDataSources(t *testing.T) {
+	f, srv := newFakeFluxer(t)
+	const res = "fluxer_user_acls.mod"
+	config := func(acls string) string {
+		return providerBlock(srv.URL) + fmt.Sprintf(`
+data "fluxer_acls" "all" {}
+data "fluxer_user" "me" {}
+data "fluxer_user" "mod" {
+  id = "2000"
+}
+
+resource "fluxer_user_acls" "mod" {
+  user_id = data.fluxer_user.mod.id
+  acls    = [%s]
+}
+`, acls)
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy: func(*terraform.State) error {
+			var got string
+			f.withLock(func() { got = fmt.Sprint(f.users["2000"]["acls"]) })
+			if got != "[]" {
+				return fmt.Errorf("acls after destroy = %s, want none", got)
+			}
+			return nil
+		},
+		Steps: []resource.TestStep{
+			{
+				Config: config(`"instance:config:view", "audit_log:view"`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("data.fluxer_acls.all", "acls.#", fmt.Sprint(len(adminACLs()))),
+					resource.TestCheckResourceAttr("data.fluxer_user.me", "id", "1000"),
+					resource.TestCheckResourceAttr("data.fluxer_user.me", "username", "admin"),
+					resource.TestCheckTypeSetElemAttr("data.fluxer_user.me", "acls.*", "*"),
+					resource.TestCheckNoResourceAttr("data.fluxer_user.me", "global_name"),
+					resource.TestCheckResourceAttr("data.fluxer_user.mod", "global_name", "Moderator"),
+					noSecretInState("mod@example.com"),
+					noSecretInState("192.0.2.2"),
+					resource.TestCheckResourceAttr(res, "id", "2000"),
+					resource.TestCheckResourceAttr(res, "acls.#", "2"),
+				),
+			},
+			// ACLs added in the panel are removed.
+			{
+				PreConfig: func() {
+					f.withLock(func() { f.users["2000"]["acls"] = []any{"instance:config:view", "audit_log:view", "*"} })
+				},
+				Config: config(`"instance:config:view", "audit_log:view"`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(res, plancheck.ResourceActionUpdate)},
+				},
+				Check: checkFake(func() error {
+					var n int
+					f.withLock(func() { a, _ := f.users["2000"]["acls"].([]any); n = len(a) })
+					if n != 2 {
+						return fmt.Errorf("%d ACLs, want 2", n)
+					}
+					return nil
+				}),
+			},
+			{
+				ResourceName:      res,
+				ImportState:       true,
+				ImportStateId:     "2000",
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
